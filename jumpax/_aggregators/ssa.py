@@ -27,6 +27,7 @@ class SSA(AbstractAggregator[None]):
             number={25},
             pages={2340--2361},
             year={1977},
+            doi={10.1021/j100540a008},
             publisher={ACS Publications}
         }
         ```

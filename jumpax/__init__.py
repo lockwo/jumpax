@@ -21,5 +21,5 @@ from ._jumps import (
     VariableRateJump as VariableRateJump,
 )
 from ._save import Save as Save
-from ._solution import Solution as Solution
+from ._solution import RESULTS as RESULTS, Solution as Solution
 from ._solve import solve as solve

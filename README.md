@@ -30,6 +30,7 @@ Available at https://lockwo.github.io/jumpax/.
 Simulate a simple birth-death process:
 
 ```python
+import jax
 import jax.numpy as jnp
 import jumpax as jpx
 
@@ -48,6 +49,9 @@ u0 = jnp.array([50.0]) # initial population
 key = jax.random.key(0)
 
 sol = jpx.solve(jumps, solver, save, u0, t0=0.0, t1=1.0, key=key)
+if sol.result != jpx.RESULTS.successful:
+    raise RuntimeError(str(sol.result))
+
 mask = jnp.isfinite(sol.ts)
 ts, us = sol.ts[mask], sol.us[mask]
 
@@ -56,7 +60,7 @@ print(f"Final population: {us[-1]}")
 
 ## Future development ideas
 
-- [ ] diffrax style success/fail integration
+- [x] diffrax style success/fail integration
 - [ ] ts logging/saveat
 - [ ] expand test coverage/quality
 - [x] Finite space Q matrix simulator
@@ -64,7 +68,7 @@ print(f"Final population: {us[-1]}")
 - [ ] Operator splitting    
 - [ ] Generator matching example
 - [ ] allow diffrax dense solution?
-- [ ] add citations for methods in docstrings
+- [x] add citations for methods in docstrings
 - [ ] add better math to solver docstrings
 - [ ] Add a common backbone for HybridSSA and HazardSSA since they share similar subroutines
 - [ ] Bounded tau-leaping ([Soloveichik 2008](https://arxiv.org/abs/0803.1030))
@@ -87,14 +91,13 @@ print(f"Final population: {us[-1]}")
 
 ## Citation
 
-If you found this library useful in academic research, please cite: 
+If you found this library useful in academic research, please cite:
 
 ```bibtex
 @software{lockwood2025jumpax,
   title = {jumpax: Jump Processes in JAX},
   author = {Owen Lockwood},
   url = {https://github.com/lockwo/jumpax},
-  doi = {},
 }
 ```
 
