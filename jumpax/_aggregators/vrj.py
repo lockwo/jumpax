@@ -19,6 +19,23 @@ class HazardSSA(AbstractHybridAggregator[Float[Array, " R"]]):
     fire when $A_j$ exceeds an exponential threshold $z_j$.
 
     This allows coupling jump processes with continuous dynamics via diffrax.
+
+    ??? cite "Reference"
+
+        ```bibtex
+        @article{anderson2007modified,
+            title={A modified next reaction method for simulating chemical systems
+                   with time dependent propensities and delays},
+            author={Anderson, David F},
+            journal={The Journal of Chemical Physics},
+            volume={127},
+            number={21},
+            pages={214107},
+            year={2007},
+            publisher={AIP Publishing},
+            doi={10.1063/1.2799998}
+        }
+        ```
     """
 
     ode_fn: Callable | None

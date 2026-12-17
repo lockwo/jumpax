@@ -1,14 +1,14 @@
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Bool, Float, Int, Key
+from jaxtyping import Array, Float, Int, Key
 
 from ._aggregators import AbstractAggregator, AbstractHybridAggregator
 from ._aggregators.ssa import SSA
 from ._custom_types import Args, JumpState, RealScalarLike, SolverState, U
 from ._jumps import AbstractJumpProblem, VariableRateJump
 from ._save import Save
-from ._solution import Solution
+from ._solution import RESULTS, Solution
 
 
 class State(eqx.Module):
@@ -21,11 +21,10 @@ class State(eqx.Module):
     # RNG key for solver stepping
     key: Key[Array, ""]
 
-    # loop index and termination flag
+    # number of completed solver steps
     i: Int[Array, ""]
-    done: Bool[Array, ""]
 
-    # saved times and states (capacity = max_steps + 2)
+    # saved times and states (capacity = max_steps + 1)
     ts: Float[Array, " t_cap"]
     us: Float[Array, " t_cap *ushape"]
 
@@ -39,8 +38,8 @@ class State(eqx.Module):
     solver_state: SolverState
 
     # dense output: integration steps between jumps
-    dense_ts: Float[Array, "max_jumps max_integration_steps"] | None
-    dense_us: Float[Array, "max_jumps max_integration_steps *ushape"] | None
+    dense_ts: Float[Array, "max_steps max_integration_steps"] | None
+    dense_us: Float[Array, "max_steps max_integration_steps *ushape"] | None
 
 
 @eqx.filter_jit
@@ -66,15 +65,20 @@ def solve(
     - `save`: controls what to save (states, counts, dense output)
     - `u0`: initial state
     - `t0`: start time
-    - `t1`: end time
+    - `t1`: end time, at or after `t0`
     - `key`: JAX random key
     - `args`: static arguments passed to rate and affect functions
-    - `max_steps`: maximum number of solver steps before termination
+    - `max_steps`: maximum number of solver steps, including any final step that
+      reaches `t1` without a jump. Must be nonnegative.
 
     **Returns:**
 
-    A [`jumpax.Solution`][] containing saved times, states, and statistics.
+    A [`jumpax.Solution`][]. Check `solution.result` to distinguish reaching `t1`
+    from using the full step budget before `t1`.
     """
+    if max_steps < 0:
+        raise ValueError("max_steps must be nonnegative.")
+
     if isinstance(jumps, VariableRateJump) and isinstance(solver, SSA):
         raise ValueError(
             "SSA cannot be used with VariableRateJump. "
@@ -87,7 +91,7 @@ def solve(
     t0 = jnp.asarray(t0, dtype=jnp.result_type(t0, t1))
     t1 = jnp.asarray(t1, dtype=jnp.result_type(t0, t1))
 
-    out_cap = max_steps + 2  # t0 + up to max_steps jumps + t1
+    out_cap = max_steps + 1
     if save.states:
         ts = jnp.full((out_cap,), jnp.inf, dtype=t0.dtype)
         us = jnp.full((out_cap,) + u0.shape, jnp.inf, dtype=u0.dtype)
@@ -112,10 +116,9 @@ def solve(
                 "Cannot keep track of the solver steps for a "
                 "unbounded diffrax integration!"
             )
-        dense_ts = jnp.full((out_cap, max_integration_steps), jnp.inf, dtype=t0.dtype)
-        dense_us = jnp.full(
-            (out_cap, max_integration_steps) + u0.shape, jnp.inf, dtype=u0.dtype
-        )
+        dense_shape = (max_steps, max_integration_steps)
+        dense_ts = jnp.full(dense_shape, jnp.inf, dtype=t0.dtype)
+        dense_us = jnp.full(dense_shape + u0.shape, jnp.inf, dtype=u0.dtype)
     else:
         dense_ts = None
         dense_us = None
@@ -129,7 +132,7 @@ def solve(
         ts, us = write(0, t0, u0, ts, us)
 
     def cond_fun(state: State):
-        return jnp.logical_and(state.i < out_cap - 1, jnp.logical_not(state.done))
+        return jnp.logical_and(state.i < max_steps, state.t < t1)
 
     def body_fun(state: State):
         key, subkey = jax.random.split(state.key)
@@ -178,13 +181,11 @@ def solve(
             dense_ts = dense_ts.at[state.i].set(step_ts)
             dense_us = dense_us.at[state.i].set(step_ys)
 
-        done_next = jnp.logical_or(tnext >= t1, jnp.logical_not(made))
         return State(
             t=jnp.asarray(tnext),
             u=u_new,
             key=key,
             i=i_next,
-            done=done_next,
             ts=ts,
             us=us,
             counts=counts,
@@ -203,7 +204,6 @@ def solve(
         u=u0,
         key=key_solver,
         i=jnp.asarray(0, dtype=jnp.int32),
-        done=jnp.asarray(False),
         ts=ts,
         us=us,
         counts=counts,
@@ -212,7 +212,9 @@ def solve(
         dense_ts=dense_ts,
         dense_us=dense_us,
     )
-    final_state = jax.lax.while_loop(cond_fun, body_fun, init_state)
+    final_state = (
+        jax.lax.while_loop(cond_fun, body_fun, init_state) if max_steps else init_state
+    )
     i_final = final_state.i
     ts = final_state.ts
     us = final_state.us
@@ -230,4 +232,9 @@ def solve(
             "dense_us": final_state.dense_us,
         }
 
-    return Solution(ts=ts, us=us, counts=out_counts, stats=stats, dense=dense_data)
+    result = RESULTS.where(
+        final_state.t >= t1, RESULTS.successful, RESULTS.max_steps_reached
+    )
+    return Solution(
+        ts=ts, us=us, counts=out_counts, stats=stats, dense=dense_data, result=result
+    )

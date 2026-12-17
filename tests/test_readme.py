@@ -1,41 +1,28 @@
-"""Test that the README example runs correctly."""
+"""Test the birth-death quickstart from the README."""
 
-import unittest
-
+import jax
 import jax.numpy as jnp
-import jax.random as jr
 
 import jumpax as jpx
 
 
-class TestReadmeExample(unittest.TestCase):
-    def test_readme_example(self):
-        """Test the birth-death process example runs and produces valid output."""
-        reactants = jnp.array([[0], [1]])
-        net_stoich = jnp.array([[1], [-1]])
-        rates = jnp.array([10.0, 0.1])
+def test_readme_example():
+    reactants = jnp.array([[0], [1]])
+    net_stoich = jnp.array([[1], [-1]])
+    rates = jnp.array([10.0, 0.1])
 
-        jumps = jpx.MassActionJump(reactants, net_stoich, rates=rates)
-        solver = jpx.SSA()
-        save = jpx.Save(states=True)
+    jumps = jpx.MassActionJump(reactants, net_stoich, rates=rates)
+    solver = jpx.SSA()
+    save = jpx.Save(states=True)
 
-        u0 = jnp.array([50.0])
-        key = jr.key(0)
+    u0 = jnp.array([50.0])
+    key = jax.random.key(0)
 
-        sol = jpx.solve(jumps, solver, save, u0, t0=0.0, t1=1.0, key=key)
+    sol = jpx.solve(jumps, solver, save, u0, t0=0.0, t1=1.0, key=key)
+    assert sol.result == jpx.RESULTS.successful
 
-        self.assertIsNotNone(sol.ts)
-        self.assertIsNotNone(sol.us)
-        self.assertEqual(sol.us.shape[1], 1)
-
-        mask = jnp.isfinite(sol.ts)
-        ts = sol.ts[mask]
-        us = sol.us[mask]
-
-        self.assertGreater(len(ts), 0)
-        self.assertTrue(jnp.isfinite(us).all())
-        self.assertGreaterEqual(us[-1, 0], 0)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    mask = jnp.isfinite(sol.ts)
+    ts, us = sol.ts[mask], sol.us[mask]
+    assert ts[-1] == 1.0
+    assert jnp.isfinite(us).all()
+    assert us[-1, 0] >= 0

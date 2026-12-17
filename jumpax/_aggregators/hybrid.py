@@ -11,6 +11,10 @@ class HybridSSA(AbstractHybridAggregator[None]):
     """
     Hybrid SSA + diffrax ODE integration for CRJ/MAJ with piecewise-constant rates.
 
+    Jump times are sampled using [Gillespie's direct method][jumpax.SSA].
+    The continuous dynamics are integrated using
+    [Diffrax](https://docs.kidger.site/diffrax/citation/).
+
     Assumptions:
 
     - Jump rates do not depend on ODE-evolved components (constant between jumps).

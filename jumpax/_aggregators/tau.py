@@ -31,6 +31,7 @@ class SimpleTauLeaping(AbstractAggregator[None]):
             number={4},
             pages={1716--1733},
             year={2001},
+            doi={10.1063/1.1378322},
             publisher={AIP Publishing}
         }
         ```
@@ -56,7 +57,9 @@ class SimpleTauLeaping(AbstractAggregator[None]):
         """Draw Poisson counts and apply the leap update."""
         t = jnp.asarray(t)
         t1 = jnp.asarray(t1, dtype=t.dtype)
-        dt_step = jnp.minimum(jnp.asarray(self.dt, dtype=t.dtype), t1 - t)
+        dt = jnp.asarray(self.dt, dtype=t.dtype)
+        remaining = t1 - t
+        dt_step = jnp.minimum(dt, remaining)
         rates = jumps.rate(t, u, args)
         # Poisson draws per reaction channel for this leap
         counts = jax.random.poisson(key, rates * dt_step, shape=rates.shape)
@@ -64,7 +67,7 @@ class SimpleTauLeaping(AbstractAggregator[None]):
         delta = jumps.leap_delta(t, u, args)
         u_arr = u
         u_new = u_arr + counts.astype(u_arr.dtype) @ delta
-        tnext = t + dt_step
+        tnext = jnp.where(dt >= remaining, t1, t + dt_step)
         made = jnp.array(True)
         # Return per-reaction counts so the solver can accumulate reaction_counts
         return u_new, tnext, made, counts, jump_state, solver_state, None
